@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "redesign/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene-and-manifest-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "20"
+      - name: Verify no tracked env files
+        run: |
+          if git ls-files | grep -E '(^|/)\.env(\.|$)' | grep -v '\.env\.example$'; then
+            echo "Committed .env file detected"
+            exit 1
+          fi
+      - name: Validate JSON manifests
+        run: node -e "for (const f of ['package.json','metadata.json','tsconfig.json']) JSON.parse(require('fs').readFileSync(f, 'utf8')); console.log('JSON manifests valid');"
+      - name: Conditional TypeScript and Vite build (only when ./services exists)
+        if: ${{ hashFiles('services/**') != '' }}
+        run: npm install --no-package-lock && npx tsc --noEmit && npm run build
